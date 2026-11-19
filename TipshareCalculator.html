@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tipshare Calculator</title>
+<!--
+  Tipshare Calculator: a single self-contained file. Open it in a browser or drop it on any web host.
+  No server, database or internet connection needed, and nothing is saved.
+
+  Wage = Total Cash / Total Hours.
+  Each Tipshare = Wage x Hours, rounded to the nearest dollar, then $1 is added or removed per person
+  (most hours first) until the payouts match Total Cash in whole dollars. Leftover coins are not paid out.
+-->
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #1f2933; --muted: #6b7785; --border: #d8dee6;
+    --primary: #2563eb; --primary-text: #ffffff; --danger: #c0392b; --accent: #0f766e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1c222b; --text: #e6eaef; --muted: #98a3b1; --border: #2f3743;
+      --primary: #3b82f6; --primary-text: #ffffff; --danger: #ef6b5b; --accent: #2dd4bf;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 1.75rem; }
+  h2 { margin: 0 0 12px; font-size: 1.15rem; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .stat .label { color: var(--muted); font-size: .9rem; }
+  .stat .value { font-size: 1.75rem; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: .85rem; padding: 0 6px 6px; }
+  td { padding: 4px 6px; vertical-align: middle; }
+  .num { text-align: right; white-space: nowrap; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 14px; border: 1px solid var(--primary); background: transparent; color: var(--primary); }
+  button.primary { background: var(--primary); color: var(--primary-text); }
+  button.remove { border-color: transparent; color: var(--danger); padding: 6px 10px; }
+  button.big { font-size: 1.1rem; padding: 10px 28px; }
+  .row-actions { margin-top: 10px; }
+  .footer { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
+  .error { color: var(--danger); text-align: center; margin: 12px 0 0; }
+  .note { color: var(--muted); font-size: .9rem; margin: 10px 0 0; }
+  .share { font-weight: 600; color: var(--accent); }
+  @media (max-width: 720px) {
+    .grid, .totals { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tipshare Calculator</h1>
+  <p class="sub">Pool the servers' Tipouts and split them between Hosts and Bartenders by hours worked. Nothing is saved.</p>
+
+  <div class="totals">
+    <div class="card stat"><div class="label">Total Cash</div><div class="value" id="total-cash">—</div></div>
+    <div class="card stat"><div class="label">Total Hours</div><div class="value" id="total-hours">—</div></div>
+    <div class="card stat"><div class="label">Wage (per hour)</div><div class="value" id="wage">—</div></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Tipouts</h2>
+      <table>
+        <thead><tr><th>Name (optional)</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody id="tipouts"></tbody>
+      </table>
+      <div class="row-actions"><button type="button" id="add-tipout">+ Add Tipout</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Hosts &amp; Bartenders</h2>
+      <table>
+        <thead><tr><th>Name (optional)</th><th>Role</th><th class="num">Hours</th><th class="num">Tipshare</th><th></th></tr></thead>
+        <tbody id="tipees"></tbody>
+      </table>
+      <div class="row-actions"><button type="button" id="add-tipee">+ Add Tipee</button></div>
+      <p class="note" id="coins" hidden></p>
+    </section>
+  </div>
+
+  <div class="footer">
+    <button class="primary big" type="button" id="calculate">Calculate</button>
+    <button class="big" type="button" id="clear">Clear</button>
+  </div>
+  <p class="error" id="error" role="alert" hidden></p>
+  <p class="note" style="text-align:center">Wage = Total Cash ÷ Total Hours. Each Tipshare = Wage × Hours, rounded to whole dollars so payouts add up to the cash.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  var dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  var hoursFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+  var tipoutBody = document.getElementById("tipouts");
+  var tipeeBody = document.getElementById("tipees");
+  var calculated = false;
+
+  function num(input) {
+    var value = parseFloat(input.value);
+    return isFinite(value) && value > 0 ? value : 0;
+  }
+
+  function removeButton(row) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "remove";
+    button.textContent = "✕";
+    button.title = "Remove";
+    button.setAttribute("aria-label", "Remove row");
+    button.addEventListener("click", function () { row.remove(); changed(); });
+    return button;
+  }
+
+  function cell(child, className) {
+    var td = document.createElement("td");
+    if (className) td.className = className;
+    if (child) td.appendChild(child);
+    return td;
+  }
+
+  function input(type, cls) {
+    var el = document.createElement("input");
+    el.type = type;
+    if (cls) el.className = cls;
+    if (type === "number") { el.min = "0"; el.step = "0.01"; el.inputMode = "decimal"; }
+    else { el.maxLength = 100; }
+    el.addEventListener("input", changed);
+    return el;
+  }
+
+  function addTipout() {
+    var tr = document.createElement("tr");
+    tr.appendChild(cell(input("text", "name")));
+    var amount = cell(input("number", "amount"));
+    amount.style.width = "120px";
+    tr.appendChild(amount);
+    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
+    tipoutBody.appendChild(tr);
+    changed();
+  }
+
+  function addTipee(role) {
+    var tr = document.createElement("tr");
+    tr.appendChild(cell(input("text", "name")));
+    var select = document.createElement("select");
+    select.className = "role";
+    ["Host", "Bartender"].forEach(function (r) {
+      var option = document.createElement("option");
+      option.value = option.textContent = r;
+      option.selected = r === (role || "Host");
+      select.appendChild(option);
+    });
+    select.addEventListener("change", changed);
+    var roleCell = cell(select);
+    roleCell.style.width = "120px";
+    tr.appendChild(roleCell);
+    var hours = cell(input("number", "hours"));
+    hours.style.width = "90px";
+    tr.appendChild(hours);
+    tr.appendChild(cell(null, "num share"));
+    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
+    tipeeBody.appendChild(tr);
+    changed();
+  }
+
+  // Blank names become Server 1, Host 1, Bartender 2 and so on.
+  function relabel() {
+    var servers = 0, counts = {};
+    tipoutBody.querySelectorAll("tr").forEach(function (tr) {
+      var name = tr.querySelector(".name");
+      if (!name.value.trim()) servers++;
+      name.placeholder = "Server " + (servers || 1);
+    });
+    tipeeBody.querySelectorAll("tr").forEach(function (tr) {
+      var name = tr.querySelector(".name");
+      var role = tr.querySelector(".role").value;
+      if (!name.value.trim()) counts[role] = (counts[role] || 0) + 1;
+      name.placeholder = role + " " + (counts[role] || 1);
+    });
+  }
+
+  function totals() {
+    var cents = 0, hours = 0;
+    tipoutBody.querySelectorAll(".amount").forEach(function (el) { cents += Math.round(num(el) * 100); });
+    tipeeBody.querySelectorAll(".hours").forEach(function (el) { hours += num(el); });
+    return { cents: cents, hours: Math.round(hours * 100) / 100 };
+  }
+
+  // Any edit clears the old result until Calculate is pressed again.
+  function changed() {
+    calculated = false;
+    relabel();
+    var t = totals();
+    document.getElementById("total-cash").textContent = t.cents > 0 ? money.format(t.cents / 100) : "—";
+    document.getElementById("total-hours").textContent = t.hours > 0 ? hoursFmt.format(t.hours) : "—";
+    document.getElementById("wage").textContent = "—";
+    document.getElementById("coins").hidden = true;
+    document.getElementById("error").hidden = true;
+    tipeeBody.querySelectorAll(".share").forEach(function (td) { td.textContent = ""; });
+  }
+
+  function calculate() {
+    var t = totals();
+    var error = document.getElementById("error");
+    var rows = Array.prototype.filter.call(tipeeBody.querySelectorAll("tr"), function (tr) {
+      return num(tr.querySelector(".hours")) > 0;
+    });
+
+    if (t.cents <= 0 || rows.length === 0) {
+      error.textContent = "Add at least one Tipout amount and one Tipee with hours before calculating.";
+      error.hidden = false;
+      return;
+    }
+    error.hidden = true;
+
+    // Work in cents to avoid floating-point surprises.
+    var people = rows.map(function (tr) {
+      var hours = num(tr.querySelector(".hours"));
+      return { tr: tr, hours: hours, share: Math.round(t.cents * hours / t.hours / 100) };
+    });
+
+    var wholeDollars = Math.floor(t.cents / 100);
+    var remaining = wholeDollars - people.reduce(function (sum, p) { return sum + p.share; }, 0);
+    var step = Math.sign(remaining);
+    people.slice()
+      .sort(function (a, b) { return b.hours - a.hours; })
+      .slice(0, Math.abs(remaining))
+      .forEach(function (p) { p.share += step; });
+
+    tipeeBody.querySelectorAll(".share").forEach(function (td) { td.textContent = "—"; });
+    people.forEach(function (p) { p.tr.querySelector(".share").textContent = dollars.format(p.share); });
+
+    document.getElementById("wage").textContent = money.format(t.cents / 100 / t.hours);
+    var coins = t.cents - wholeDollars * 100;
+    var coinsNote = document.getElementById("coins");
+    coinsNote.textContent = money.format(coins / 100) + " in coins is not paid out.";
+    coinsNote.hidden = coins === 0;
+    calculated = true;
+  }
+
+  function reset() {
+    tipoutBody.innerHTML = "";
+    tipeeBody.innerHTML = "";
+    addTipout(); addTipout(); addTipout();
+    addTipee("Host"); addTipee("Bartender");
+  }
+
+  document.getElementById("add-tipout").addEventListener("click", addTipout);
+  document.getElementById("add-tipee").addEventListener("click", function () { addTipee("Host"); });
+  document.getElementById("calculate").addEventListener("click", calculate);
+  document.getElementById("clear").addEventListener("click", reset);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.tagName === "INPUT") calculate();
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>
