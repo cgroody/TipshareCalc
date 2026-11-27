@@ -8,7 +8,7 @@
   Tipshare Calculator: one page plus its logo (cg.png, kept next to this file). Open it in a browser or drop both on any web host.
   No server, database or internet connection needed, and nothing is saved.
 
-  Versioning: bump the "v1.2" in the footer with each release so you can ask a user which version they see.
+  Versioning: bump the version (e.g. "v1.3") in the footer with each release so you can ask a user which version they see.
   If cg.png is ever replaced, also bump its ?v= number so devices download the new image.
 
   Wage = Total Cash / Total Hours.
@@ -29,9 +29,13 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { margin: 0 0 4px; font-size: 1.75rem; text-align: center; }
-  .logo { display: block; height: 64px; width: auto; margin: 0 auto 8px; }
+  /* Header: logo, a thin vertical rule, then the title in spaced capitals on two lines. */
+  .brand { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0 16px; }
+  .logo { display: block; height: 52px; width: auto; flex: none; }
+  .brand .rule { flex: none; width: 1px; height: 48px; background: var(--border); }
   @media (prefers-color-scheme: dark) { .logo { filter: invert(1); } }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
+  h1 { margin: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; }
   h2 { margin: 0 0 12px; font-size: 1.15rem; }
   .sub { color: var(--muted); margin: 0 0 20px; text-align: center; }
   .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
@@ -58,7 +62,10 @@
   button.remove { border-color: transparent; color: var(--danger); padding: 6px 10px; }
   button.big { font-size: 1.1rem; padding: 10px 28px; }
   .row-actions { margin-top: 10px; text-align: center; }
-  #tipees-panel:not(.calculated) .share { display: none; }
+  /* While calculated: hide editing-only cells (name/role inputs, remove buttons) and show results. */
+  body:not(.calculated) .share, body:not(.calculated) .calc-only { display: none; }
+  body.calculated .edit-only { display: none; }
+  td.who { font-weight: 500; }
   .footer { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
   .error { color: var(--danger); text-align: center; margin: 12px 0 0; }
   .note { color: var(--muted); font-size: .9rem; margin: 10px 0 0; }
@@ -74,8 +81,11 @@
 </head>
 <body>
 <main>
-  <img class="logo" src="cg.png?v=1" alt="CG logo" />
-  <h1>Tipshare Calculator</h1>
+  <header class="brand">
+    <img class="logo" src="cg.png?v=1" alt="CG logo" />
+    <span class="rule"></span>
+    <h1>Tipshare<br />Calculator</h1>
+  </header>
   <hr />
 
   <div class="totals" style="padding-top:1em;">
@@ -88,7 +98,7 @@
     <details class="card" id="tipouts-panel" open>
       <summary><h2>Tipouts</h2></summary>
       <table>
-        <thead><tr><th>Name (optional)</th><th class="num">Amount</th><th></th></tr></thead>
+        <thead><tr><th>Name (optional)</th><th class="num">Amount</th><th class="edit-only"></th></tr></thead>
         <tbody id="tipouts"></tbody>
       </table>
       <div class="row-actions"><button type="button" id="add-tipout">+ Add Tipout</button></div>
@@ -97,7 +107,7 @@
     <details class="card" id="tipees-panel" open>
       <summary><h2>Hosts &amp; Bartenders</h2></summary>
       <table>
-        <thead><tr><th>Name (optional)</th><th>Role</th><th class="num">Hours</th><th class="num share">Tipshare</th><th></th></tr></thead>
+        <thead><tr><th class="edit-only">Name (optional)</th><th class="edit-only">Role</th><th class="calc-only">Name - Role</th><th class="num">Hours</th><th class="num share">Tipshare</th><th class="edit-only"></th></tr></thead>
         <tbody id="tipees"></tbody>
       </table>
       <div class="row-actions"><button type="button" id="add-host">+ Add Host</button> <button type="button" id="add-bar">+ Add Bar</button></div>
@@ -110,7 +120,7 @@
   </div>
   <p class="error" id="error" role="alert" hidden></p>
   <p class="note" style="text-align:center">Wage = Total Cash ÷ Total Hours. Each Tipshare = Wage × Hours, rounded to whole dollars so payouts add up to the cash.</p>
-  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.2</p>
+  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.3</p>
 </main>
 
 <script>
@@ -172,7 +182,7 @@
     var amount = cell(input("dollars", "amount num"));
     amount.style.width = "120px";
     tr.appendChild(amount);
-    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
+    tr.appendChild(cell(removeButton(tr), "edit-only")).style.width = "1%";
     tipoutBody.appendChild(tr);
     changed();
     return tr;
@@ -180,7 +190,7 @@
 
   function addTipee(role) {
     var tr = document.createElement("tr");
-    tr.appendChild(cell(input("text", "name")));
+    tr.appendChild(cell(input("text", "name"), "edit-only"));
     var select = document.createElement("select");
     select.className = "role";
     ["Host", "Bar"].forEach(function (r) {
@@ -190,14 +200,15 @@
       select.appendChild(option);
     });
     select.addEventListener("change", changed);
-    var roleCell = cell(select);
+    var roleCell = cell(select, "edit-only");
     roleCell.style.width = "120px";
     tr.appendChild(roleCell);
+    tr.appendChild(cell(null, "calc-only who"));
     var hours = cell(input("number", "hours num"));
     hours.style.width = "90px";
     tr.appendChild(hours);
     tr.appendChild(cell(null, "num share"));
-    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
+    tr.appendChild(cell(removeButton(tr), "edit-only")).style.width = "1%";
     tipeeBody.appendChild(tr);
     changed();
     return tr;
@@ -275,7 +286,14 @@
   // While a result is showing, entries and add/remove buttons are locked and the button reads Un-calculate.
   function setLocked(locked) {
     calculated = locked;
-    document.getElementById("tipees-panel").classList.toggle("calculated", locked);
+    document.body.classList.toggle("calculated", locked);
+    // Each Host/Bar row reads as plain text: "Sam - Bar", or just its placeholder (e.g. "Bar 1") when no name was entered.
+    tipeeBody.querySelectorAll("tr").forEach(function (tr) {
+      var name = tr.querySelector(".name").value.trim();
+      tr.querySelector(".who").textContent = name
+        ? name + " - " + tr.querySelector(".role").value
+        : tr.querySelector(".name").placeholder;
+    });
     document.querySelectorAll("#tipouts input, #tipees input, #tipees select, button.remove, #add-tipout, #add-host, #add-bar")
       .forEach(function (el) { el.disabled = locked; });
     document.getElementById("calculate").textContent = locked ? "Un-calculate" : "Calculate";
