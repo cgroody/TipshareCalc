@@ -18,12 +18,12 @@
 <style>
   :root {
     --bg: #f4f6f9; --card: #ffffff; --text: #1f2933; --muted: #6b7785; --border: #d8dee6;
-    --primary: #2563eb; --primary-text: #ffffff; --danger: #c0392b; --accent: #0f766e;
+    --primary: #2563eb; --primary-text: #ffffff; --danger: #c0392b; --accent: #0f766e; --heading: #1e3a8a;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12161c; --card: #1c222b; --text: #e6eaef; --muted: #98a3b1; --border: #2f3743;
-      --primary: #3b82f6; --primary-text: #ffffff; --danger: #ef6b5b; --accent: #2dd4bf;
+      --primary: #3b82f6; --primary-text: #ffffff; --danger: #ef6b5b; --accent: #2dd4bf; --heading: #93c5fd;
     }
   }
   * { box-sizing: border-box; }
@@ -50,8 +50,6 @@
   details[open] > summary::before { transform: rotate(90deg); }
   summary h2 { margin: 0; }
   details[open] > summary { margin-bottom: 12px; }
-  button:disabled { opacity: .4; cursor: default; }
-  input:disabled, select:disabled { opacity: .75; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; color: var(--muted); font-weight: 500; font-size: .85rem; padding: 0 6px 6px; }
   td { padding: 4px 6px; vertical-align: middle; }
@@ -61,15 +59,26 @@
   button.primary { background: var(--primary); color: var(--primary-text); }
   button.remove { border-color: transparent; color: var(--danger); padding: 6px 10px; }
   button.big { font-size: 1.1rem; padding: 10px 28px; }
+  #clear { border-color: var(--danger); color: var(--danger); }
   .row-actions { margin-top: 10px; text-align: center; }
-  /* While calculated: hide editing-only cells (name/role inputs, remove buttons) and show results. */
-  body:not(.calculated) .share, body:not(.calculated) .calc-only { display: none; }
-  body.calculated .edit-only { display: none; }
-  td.who { font-weight: 500; }
+  /* While calculated, the editing panels are swapped for a read-only results card (made for screenshots). */
+  body.calculated .grid, body:not(.calculated) #results { display: none; }
+  #results { max-width: 520px; margin: 0 auto; }
+  .results-date { text-align: center; color: var(--muted); font-size: .85rem; margin: 0 0 4px; }
+  .results-section { margin-top: 14px; }
+  /* Section header row: dark blue label on the left, the section's totals on the right. */
+  .line.head { color: var(--heading); font-weight: 700; border-bottom: 2px solid var(--heading); padding-bottom: 5px; }
+  .line.head .who { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; }
+  .line.head .hrs { color: var(--heading); }
+  .line { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .line .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .line .hrs { color: var(--muted); font-size: .9rem; white-space: nowrap; }
+  .line .amt { min-width: 64px; text-align: right; font-weight: 600; white-space: nowrap; }
+  .line.share .amt { color: var(--accent); }
+  .results-section .line:last-child { border-bottom: 0; }
   .footer { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
   .error { color: var(--danger); text-align: center; margin: 12px 0 0; }
   .note { color: var(--muted); font-size: .9rem; margin: 10px 0 0; }
-  td.share { font-weight: 600; color: var(--accent); }
   @media (max-width: 720px) {
     .grid { grid-template-columns: 1fr; }
     .totals { gap: 8px; }
@@ -98,7 +107,7 @@
     <details class="card" id="tipouts-panel" open>
       <summary><h2>Tipouts</h2></summary>
       <table>
-        <thead><tr><th>Name (optional)</th><th class="num">Amount</th><th class="edit-only"></th></tr></thead>
+        <thead><tr><th>Name (optional)</th><th class="num">Amount</th><th></th></tr></thead>
         <tbody id="tipouts"></tbody>
       </table>
       <div class="row-actions"><button type="button" id="add-tipout">+ Add Tipout</button></div>
@@ -107,12 +116,14 @@
     <details class="card" id="tipees-panel" open>
       <summary><h2>Hosts &amp; Bartenders</h2></summary>
       <table>
-        <thead><tr><th class="edit-only">Name (optional)</th><th class="edit-only">Role</th><th class="calc-only">Name - Role</th><th class="num">Hours</th><th class="num share">Tipshare</th><th class="edit-only"></th></tr></thead>
+        <thead><tr><th>Name (optional)</th><th>Role</th><th class="num">Hours</th><th></th></tr></thead>
         <tbody id="tipees"></tbody>
       </table>
       <div class="row-actions"><button type="button" id="add-host">+ Add Host</button> <button type="button" id="add-bar">+ Add Bar</button></div>
     </details>
   </div>
+
+  <section class="card" id="results" aria-live="polite"></section>
 
   <div class="footer">
     <button class="primary big" type="button" id="calculate">Calculate</button>
@@ -120,7 +131,7 @@
   </div>
   <p class="error" id="error" role="alert" hidden></p>
   <p class="note" style="text-align:center">Wage = Total Cash ÷ Total Hours. Each Tipshare = Wage × Hours, rounded to whole dollars so payouts add up to the cash.</p>
-  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.3</p>
+  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.4</p>
 </main>
 
 <script>
@@ -182,7 +193,7 @@
     var amount = cell(input("dollars", "amount num"));
     amount.style.width = "120px";
     tr.appendChild(amount);
-    tr.appendChild(cell(removeButton(tr), "edit-only")).style.width = "1%";
+    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
     tipoutBody.appendChild(tr);
     changed();
     return tr;
@@ -190,7 +201,7 @@
 
   function addTipee(role) {
     var tr = document.createElement("tr");
-    tr.appendChild(cell(input("text", "name"), "edit-only"));
+    tr.appendChild(cell(input("text", "name")));
     var select = document.createElement("select");
     select.className = "role";
     ["Host", "Bar"].forEach(function (r) {
@@ -200,15 +211,13 @@
       select.appendChild(option);
     });
     select.addEventListener("change", changed);
-    var roleCell = cell(select, "edit-only");
+    var roleCell = cell(select);
     roleCell.style.width = "120px";
     tr.appendChild(roleCell);
-    tr.appendChild(cell(null, "calc-only who"));
     var hours = cell(input("number", "hours num"));
     hours.style.width = "90px";
     tr.appendChild(hours);
-    tr.appendChild(cell(null, "num share"));
-    tr.appendChild(cell(removeButton(tr), "edit-only")).style.width = "1%";
+    tr.appendChild(cell(removeButton(tr))).style.width = "1%";
     tipeeBody.appendChild(tr);
     changed();
     return tr;
@@ -245,7 +254,62 @@
     document.getElementById("total-hours").textContent = t.hours > 0 ? hoursFmt.format(t.hours) : "—";
     document.getElementById("wage").textContent = "—";
     document.getElementById("error").hidden = true;
-    tipeeBody.querySelectorAll(".share").forEach(function (td) { td.textContent = ""; });
+  }
+
+  // The name shown in results: what was typed, or the placeholder (Server 1, Bar 2...) when left blank.
+  function displayName(tr) {
+    var name = tr.querySelector(".name");
+    return name.value.trim() || name.placeholder;
+  }
+
+  function line(cls, who, hrs, amt) {
+    var div = document.createElement("div");
+    div.className = "line " + cls;
+    [["who", who], ["hrs", hrs], ["amt", amt]].forEach(function (part) {
+      if (part[1] === null) return;
+      var span = document.createElement("span");
+      span.className = part[0];
+      span.textContent = part[1];
+      div.appendChild(span);
+    });
+    return div;
+  }
+
+  // A results section: a header row (label plus totals), then one line per person.
+  function section(title, hrs, amt, lines) {
+    var div = document.createElement("div");
+    div.className = "results-section";
+    var head = line("head", title, hrs, amt);
+    head.setAttribute("role", "heading");
+    head.setAttribute("aria-level", "3");
+    div.appendChild(head);
+    lines.forEach(function (l) { div.appendChild(l); });
+    return div;
+  }
+
+  // Read-only summary of the calculation, laid out to fit in one phone screenshot.
+  function showResults(t, people) {
+    var results = document.getElementById("results");
+    results.innerHTML = "";
+
+    var date = document.createElement("p");
+    date.className = "results-date";
+    date.textContent = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    results.appendChild(date);
+
+    var tipouts = [];
+    tipoutBody.querySelectorAll("tr").forEach(function (tr) {
+      var amount = num(tr.querySelector(".amount"));
+      if (amount > 0) tipouts.push(line("", displayName(tr), null, dollars.format(amount)));
+    });
+    results.appendChild(section("Tipouts", null, dollars.format(t.cents / 100), tipouts));
+
+    var shares = people.map(function (p) {
+      var name = p.tr.querySelector(".name").value.trim();
+      var who = name ? name + " - " + p.tr.querySelector(".role").value : displayName(p.tr);
+      return line("share", who, hoursFmt.format(p.hours) + " h", dollars.format(p.share));
+    });
+    results.appendChild(section("Tipshares", hoursFmt.format(t.hours) + " h", dollars.format(t.cents / 100), shares));
   }
 
   function calculate() {
@@ -275,38 +339,25 @@
       .slice(0, Math.abs(remaining))
       .forEach(function (p) { p.share += step; });
 
-    tipeeBody.querySelectorAll(".share").forEach(function (td) { td.textContent = "—"; });
-    people.forEach(function (p) { p.tr.querySelector(".share").textContent = dollars.format(p.share); });
-
     document.getElementById("wage").textContent = money.format(t.cents / 100 / t.hours);
-    document.getElementById("tipouts-panel").open = false;
-    setLocked(true);
+    showResults(t, people);
+    setCalculated(true);
   }
 
-  // While a result is showing, entries and add/remove buttons are locked and the button reads Un-calculate.
-  function setLocked(locked) {
-    calculated = locked;
-    document.body.classList.toggle("calculated", locked);
-    // Each Host/Bar row reads as plain text: "Sam - Bar", or just its placeholder (e.g. "Bar 1") when no name was entered.
-    tipeeBody.querySelectorAll("tr").forEach(function (tr) {
-      var name = tr.querySelector(".name").value.trim();
-      tr.querySelector(".who").textContent = name
-        ? name + " - " + tr.querySelector(".role").value
-        : tr.querySelector(".name").placeholder;
-    });
-    document.querySelectorAll("#tipouts input, #tipees input, #tipees select, button.remove, #add-tipout, #add-host, #add-bar")
-      .forEach(function (el) { el.disabled = locked; });
-    document.getElementById("calculate").textContent = locked ? "Un-calculate" : "Calculate";
+  // While a result is showing, the entry panels are hidden and the button reads Un-calculate.
+  function setCalculated(on) {
+    calculated = on;
+    document.body.classList.toggle("calculated", on);
+    document.getElementById("calculate").textContent = on ? "Un-calculate" : "Calculate";
   }
 
   function uncalculate() {
-    setLocked(false);
-    document.getElementById("tipouts-panel").open = true;
+    setCalculated(false);
     changed();
   }
 
   function reset() {
-    setLocked(false);
+    setCalculated(false);
     document.getElementById("tipouts-panel").open = true;
     document.getElementById("tipees-panel").open = true;
     tipoutBody.innerHTML = "";
