@@ -8,6 +8,9 @@
   Tipshare Calculator: one page plus its logo (cg.png, kept next to this file). Open it in a browser or drop both on any web host.
   No server, database or internet connection needed, and nothing is saved.
 
+  Versioning: bump the "v1.2" in the footer with each release so you can ask a user which version they see.
+  If cg.png is ever replaced, also bump its ?v= number so devices download the new image.
+
   Wage = Total Cash / Total Hours.
   Each Tipshare = Wage x Hours, rounded to the nearest dollar, then $1 is added or removed per person
   (most hours first) until the payouts match Total Cash. Tipouts are whole dollars only (no coins).
@@ -71,11 +74,11 @@
 </head>
 <body>
 <main>
-  <img class="logo" src="cg.png" alt="CG logo" />
+  <img class="logo" src="cg.png?v=1" alt="CG logo" />
   <h1>Tipshare Calculator</h1>
-  <p class="sub">Pool the servers' Tipouts and split them between Hosts and Bartenders by hours worked. Nothing is saved.</p>
+  <hr />
 
-  <div class="totals">
+  <div class="totals" style="padding-top:1em;">
     <div class="card stat"><div class="label">Total Cash</div><div class="value" id="total-cash">—</div></div>
     <div class="card stat"><div class="label">Total Hours</div><div class="value" id="total-hours">—</div></div>
     <div class="card stat"><div class="label">Wage (per hour)</div><div class="value" id="wage">—</div></div>
@@ -97,7 +100,7 @@
         <thead><tr><th>Name (optional)</th><th>Role</th><th class="num">Hours</th><th class="num share">Tipshare</th><th></th></tr></thead>
         <tbody id="tipees"></tbody>
       </table>
-      <div class="row-actions"><button type="button" id="add-tipee">+ Add Tipee</button></div>
+      <div class="row-actions"><button type="button" id="add-host">+ Add Host</button> <button type="button" id="add-bar">+ Add Bar</button></div>
     </details>
   </div>
 
@@ -107,6 +110,7 @@
   </div>
   <p class="error" id="error" role="alert" hidden></p>
   <p class="note" style="text-align:center">Wage = Total Cash ÷ Total Hours. Each Tipshare = Wage × Hours, rounded to whole dollars so payouts add up to the cash.</p>
+  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.2</p>
 </main>
 
 <script>
@@ -171,6 +175,7 @@
     tr.appendChild(cell(removeButton(tr))).style.width = "1%";
     tipoutBody.appendChild(tr);
     changed();
+    return tr;
   }
 
   function addTipee(role) {
@@ -178,7 +183,7 @@
     tr.appendChild(cell(input("text", "name")));
     var select = document.createElement("select");
     select.className = "role";
-    ["Host", "Bartender"].forEach(function (r) {
+    ["Host", "Bar"].forEach(function (r) {
       var option = document.createElement("option");
       option.value = option.textContent = r;
       option.selected = r === (role || "Host");
@@ -195,9 +200,10 @@
     tr.appendChild(cell(removeButton(tr))).style.width = "1%";
     tipeeBody.appendChild(tr);
     changed();
+    return tr;
   }
 
-  // Blank names become Server 1, Host 1, Bartender 2 and so on.
+  // Blank names become Server 1, Host 1, Bar 2 and so on.
   function relabel() {
     var servers = 0, counts = {};
     tipoutBody.querySelectorAll("tr").forEach(function (tr) {
@@ -239,7 +245,7 @@
     });
 
     if (t.cents <= 0 || rows.length === 0) {
-      error.textContent = "Add at least one Tipout amount and one Tipee with hours before calculating.";
+      error.textContent = "Add at least one Tipout amount and one Host or Bar with hours before calculating.";
       error.hidden = false;
       return;
     }
@@ -270,7 +276,7 @@
   function setLocked(locked) {
     calculated = locked;
     document.getElementById("tipees-panel").classList.toggle("calculated", locked);
-    document.querySelectorAll("#tipouts input, #tipees input, #tipees select, button.remove, #add-tipout, #add-tipee")
+    document.querySelectorAll("#tipouts input, #tipees input, #tipees select, button.remove, #add-tipout, #add-host, #add-bar")
       .forEach(function (el) { el.disabled = locked; });
     document.getElementById("calculate").textContent = locked ? "Un-calculate" : "Calculate";
   }
@@ -288,11 +294,19 @@
     tipoutBody.innerHTML = "";
     tipeeBody.innerHTML = "";
     addTipout(); addTipout(); addTipout();
-    addTipee("Host"); addTipee("Bartender");
+    addTipee("Host"); addTipee("Bar");
   }
 
-  document.getElementById("add-tipout").addEventListener("click", addTipout);
-  document.getElementById("add-tipee").addEventListener("click", function () { addTipee("Host"); });
+  // A newly added row puts the cursor straight into its Amount or Hours box.
+  document.getElementById("add-tipout").addEventListener("click", function () {
+    addTipout().querySelector(".amount").focus();
+  });
+  document.getElementById("add-host").addEventListener("click", function () {
+    addTipee("Host").querySelector(".hours").focus();
+  });
+  document.getElementById("add-bar").addEventListener("click", function () {
+    addTipee("Bar").querySelector(".hours").focus();
+  });
   document.getElementById("calculate").addEventListener("click", function () {
     if (calculated) uncalculate(); else calculate();
   });
