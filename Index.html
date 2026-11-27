@@ -63,6 +63,10 @@
   .row-actions { margin-top: 10px; text-align: center; }
   /* While calculated, the editing panels are swapped for a read-only results card (made for screenshots). */
   body.calculated .grid, body:not(.calculated) #results { display: none; }
+  /* The tip link stays out of results screenshots. */
+  body.calculated .tip { display: none; }
+  .tip a { color: var(--primary); text-decoration: none; }
+  .tip a:hover { text-decoration: underline; }
   #results { max-width: 520px; margin: 0 auto; }
   .results-date { text-align: center; color: var(--muted); font-size: .85rem; margin: 0 0 4px; }
   .results-section { margin-top: 14px; }
@@ -131,7 +135,8 @@
   </div>
   <p class="error" id="error" role="alert" hidden></p>
   <p class="note" style="text-align:center">Wage = Total Cash ÷ Total Hours. Each Tipshare = Wage × Hours, rounded to whole dollars so payouts add up to the cash.</p>
-  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.4</p>
+  <p class="note" style="text-align:center; font-size:.8rem; opacity:.8">v1.5</p>
+  <p class="note tip" style="text-align:center; font-size:.85rem">Find this useful? <a href="https://paypal.me/cgroody11" target="_blank" rel="noopener">☕ Tip the developer</a></p>
 </main>
 
 <script>
